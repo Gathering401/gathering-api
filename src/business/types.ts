@@ -3,11 +3,38 @@ import {BusinessInvitationResponse} from "../common/enums/businessInvitationResp
 
 export interface Business {
     name: string;
-    category: string;
+    legalName: string;
+    sosFilingNumber: string;
+    businessTypeId: number;
+    minAge: number | null;
+    termsAccepted: boolean;
     contactEmail: string;
     contactPhone: string | null;
-    averageCost: number;
     password: string;
+}
+
+export interface NewBusiness {
+    name: string;
+    legalName: string;
+    sosFilingNumber: string;
+    businessTypeId: number;
+    minAge: number | null;
+    contactEmail: string;
+    contactPhone: string | null;
+    passwordHash: string;
+    termsVersion: string;
+}
+
+export interface BusinessType {
+    id: number;
+    description: string;
+    defaultMinAge: number | null;
+}
+
+export interface DbBusinessType {
+    id: number;
+    description: string;
+    default_min_age: number | null;
 }
 
 export interface BusinessInvitation {
@@ -17,7 +44,7 @@ export interface BusinessInvitation {
     businessId: number;
     status?: BusinessInvitationStatus;
     groupSizeMin: number;
-    groupSizeMax: number;
+    groupSizeMax: number | null;
     locationRadiusMiles: number | null;
     locationLat: number;
     locationLng: number;
@@ -27,6 +54,8 @@ export interface BusinessInvitation {
     daysOfWeek: number[] | null;
     keywords: string[] | null;
     groupTypeSignal: string | null;
+    contentReviewId?: number | null;
+    rejectionReason?: string | null;
 }
 
 export interface DbBusinessInvitationPost {
@@ -34,7 +63,7 @@ export interface DbBusinessInvitationPost {
     name: string;
     description: string;
     group_size_min: number;
-    group_size_max: number;
+    group_size_max: number | null;
     location_radius_miles: number | null;
     location_lat: number;
     location_lng: number;
@@ -46,23 +75,10 @@ export interface DbBusinessInvitationPost {
     group_type_signal: string | null;
 }
 
-interface DbBusinessInvitation extends DbBusinessInvitationPost {
+export interface DbBusinessInvitation extends DbBusinessInvitationPost {
     id: number;
     status: BusinessInvitationStatus;
-}
-
-interface BusinessInvitationRecipient {
-    businessInvitationId: number;
-    response: BusinessInvitationResponse;
-    respondedAt: Date;
-    createdAt: Date;
-}
-
-interface DbBusinessInvitationRecipient {
-    business_invitation_id: number;
-    response: BusinessInvitationResponse;
-    responded_at: string;
-    created_at: string;
+    content_review_id: number | null;
 }
 
 export interface Analytics {
@@ -84,8 +100,8 @@ export interface InvitationDetails {
 export interface DbAnalytics {
     business_invitation_id: number;
     name: string;
-    as_push_notification: boolean;
-    response: number;
+    as_push_notification: boolean | null;
+    response: number | null;
     count: number;
     rsvpsAccepted: number;
 }
@@ -123,6 +139,16 @@ export interface DbActiveInvitation {
     response: BusinessInvitationResponse;
 }
 
+export interface MatchableCampaign extends BusinessInvitation {
+    minAge: number | null;
+}
+
+export const mapDbBusinessTypeToBusinessType = (db: DbBusinessType): BusinessType => ({
+    id: db.id,
+    description: db.description,
+    defaultMinAge: db.default_min_age
+});
+
 export const mapDbActiveInvitationToActiveInvitation = (db: DbActiveInvitation): ActiveInvitation => ({
     id: db.id,
     name: db.name,
@@ -154,7 +180,9 @@ export const mapBusinessInvitationToDbBusinessInvitation = (invitation: Business
     group_type_signal: invitation.groupTypeSignal
 });
 
-export const mapDbBusinessInvitationToBusinessInvitation = (invitation: DbBusinessInvitation): BusinessInvitation => ({
+export const mapDbBusinessInvitationToBusinessInvitation = (
+    invitation: DbBusinessInvitation & {rejection_reason?: string | null}
+): BusinessInvitation => ({
     id: invitation.id,
     name: invitation.name,
     description: invitation.description,
@@ -170,7 +198,9 @@ export const mapDbBusinessInvitationToBusinessInvitation = (invitation: DbBusine
     dateEnd: invitation.date_end,
     daysOfWeek: invitation.days_of_week ? JSON.parse(invitation.days_of_week) : null,
     keywords: invitation.keywords ? JSON.parse(invitation.keywords) : null,
-    groupTypeSignal: invitation.group_type_signal
+    groupTypeSignal: invitation.group_type_signal,
+    contentReviewId: invitation.content_review_id,
+    rejectionReason: invitation.rejection_reason ?? null
 });
 
 export const mapRequestBodyToBusinessInvitation = (businessId: number, body: any): BusinessInvitation => ({
@@ -190,51 +220,60 @@ export const mapRequestBodyToBusinessInvitation = (businessId: number, body: any
     groupTypeSignal: body.groupTypeSignal ?? null
 });
 
-export const mapToAnalytics = (analytics: DbAnalytics[] | DbAnalytics): Analytics => {
-    if(!Array.isArray(analytics)) {
-        analytics = [analytics];
-    }
+const emptyDetails = (): InvitationDetails => ({
+    usersReached: 0,
+    eventsCreated: 0,
+    usersRejected: 0,
+    rsvpsAccepted: 0
+});
 
-    const pushNotificationsCreated: InvitationDetails = {
-        usersReached: 0,
-        eventsCreated: 0,
-        usersRejected: 0,
-        rsvpsAccepted: 0
-    }
-    const calendarInvitationsCreated: InvitationDetails = {
-        usersReached: 0,
-        eventsCreated: 0,
-        usersRejected: 0,
-        rsvpsAccepted: 0
-    }
+export const groupAnalyticsByInvitation = (rows: DbAnalytics[], orderedIds: number[]): DbAnalytics[][] => {
+    const groups = new Map<number, DbAnalytics[]>();
 
-    for(const row of analytics) {
-        const isPush = row.as_push_notification;
-
-        if (isPush) {
-            pushNotificationsCreated.usersReached += Number(row.count);
-
-            if (row.response === BusinessInvitationResponse.Accepted) {
-                pushNotificationsCreated.eventsCreated += Number(row.count);
-                pushNotificationsCreated.rsvpsAccepted += Number(row.rsvpsAccepted);
-            } else if(row.response === BusinessInvitationResponse.Declined) {
-                pushNotificationsCreated.usersRejected += Number(row.count);
-            }
+    for (const row of rows) {
+        const key = Number(row.business_invitation_id);
+        const group = groups.get(key);
+        if (group) {
+            group.push(row);
         } else {
-            calendarInvitationsCreated.usersReached += Number(row.count);
+            groups.set(key, [row]);
+        }
+    }
 
-            if (row.response === BusinessInvitationResponse.Accepted) {
-                calendarInvitationsCreated.eventsCreated += Number(row.count);
-                calendarInvitationsCreated.rsvpsAccepted += Number(row.rsvpsAccepted);
-            } else if(row.response === BusinessInvitationResponse.Declined) {
-                calendarInvitationsCreated.usersRejected += Number(row.count);
-            }
+    return orderedIds
+        .map(id => groups.get(Number(id)))
+        .filter((group): group is DbAnalytics[] => group !== undefined);
+}
+
+export const mapToAnalytics = (rows: DbAnalytics[]): Analytics => {
+    const first = rows[0];
+    if (!first) {
+        throw new Error('Cannot map analytics without at least one row');
+    }
+
+    const pushNotificationsCreated = emptyDetails();
+    const calendarInvitationsCreated = emptyDetails();
+
+    for (const row of rows) {
+        if (Number(row.count) === 0) {
+            continue;
+        }
+
+        const target = row.as_push_notification ? pushNotificationsCreated : calendarInvitationsCreated;
+
+        target.usersReached += Number(row.count);
+
+        if (row.response === BusinessInvitationResponse.Accepted) {
+            target.eventsCreated += Number(row.count);
+            target.rsvpsAccepted += Number(row.rsvpsAccepted);
+        } else if (row.response === BusinessInvitationResponse.Declined) {
+            target.usersRejected += Number(row.count);
         }
     }
 
     return {
-        id: analytics[0]!.business_invitation_id,
-        name: analytics[0]!.name,
+        id: first.business_invitation_id,
+        name: first.name,
         pushNotificationsCreated,
         calendarInvitationsCreated
     }

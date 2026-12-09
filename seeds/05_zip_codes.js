@@ -7,7 +7,7 @@ const {readFileSync} = require("fs");
  */
 exports.seed = async function(knex) {
     await knex('zip_code').del();
-    const raw = readFileSync("C:/Users/jnnys/Downloads/simplemaps_uszips_basicv1.95.1/uszips.csv");
+    const raw = readFileSync("C:/Users/jnnys/Developer/gathering-api/scripts/simplemaps_uszips_basicv1.95.1/uszips.csv");
     let rows = [];
     Papa.parse(raw.toString(), {
         columns: true,

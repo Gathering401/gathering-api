@@ -64,6 +64,20 @@ const randomBirthdate = () => {
     return `${year}-${month}-${day}`;
 };
 
+const AGE_TEST_USERS = {
+    'priya.nair': 17,
+    'sasha.kowalski': 19,
+};
+
+const birthdateForAge = (years) => {
+    const date = new Date();
+    date.setFullYear(date.getFullYear() - years);
+    date.setDate(date.getDate() - 100);
+    const month = String(date.getMonth() + 1).padStart(2, '0');
+    const day = String(date.getDate()).padStart(2, '0');
+    return `${date.getFullYear()}-${month}-${day}`;
+};
+
 const randomPhone = () =>
     `${randomInt(200, 999)}-${randomInt(200, 999)}-${randomInt(1000, 9999)}`;
 
@@ -103,7 +117,7 @@ async function seedUsers() {
         username: u.username,
         password: hashedPassword,
         phone: randomPhone(),
-        birthdate: randomBirthdate(),
+        birthdate: AGE_TEST_USERS[u.username] === undefined ? randomBirthdate() : birthdateForAge(AGE_TEST_USERS[u.username]),
         expo_push_token: null,
         zip_code: randomItem(zipRows).zip_code,
     }));

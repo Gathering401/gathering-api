@@ -8,8 +8,8 @@ require('dotenv').config();
 import authRoutes from './auth/routes';
 import groupRoutes from './group/routes';
 import eventRoutes from './event/routes';
-// import businessRoutes from './business/routes';
-// import billingRoutes from './billing/routes';
+import businessRoutes from './business/routes';
+import billingRoutes from './billing/routes';
 import placesRoutes from './places/routes';
 import {startInvitationStatusCron} from "./business/cron";
 import {startBillingCron} from "./billing/cron";
@@ -31,7 +31,7 @@ const globalLimiter = rateLimit({
 
 app.use(globalLimiter);
 
-// app.use('/billing', billingRoutes);
+app.use('/billing', billingRoutes);
 
 app.use(express.json());
 app.use(express.static(path.join(__dirname, '..', 'public')));
@@ -46,7 +46,7 @@ app.get('/status', (_, res) => {
 app.use('/', authRoutes);
 app.use('/group', groupRoutes);
 app.use('/event', eventRoutes);
-// app.use('/business', businessRoutes);
+app.use('/business', businessRoutes);
 app.use('/places', placesRoutes);
 
 startInvitationStatusCron();

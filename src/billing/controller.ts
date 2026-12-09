@@ -65,21 +65,24 @@ export const sweepMonthlyInvoices = async (): Promise<void> => {
     const rowsByBusiness = groupBy(unsweptRows, row => row.business_id);
 
     for (const [businessId, businessRows] of rowsByBusiness) {
-        if (openInvoiceBusinessIds.includes(businessId)) continue;
-        if (!businessRows[0]) continue;
+        if (openInvoiceBusinessIds.includes(businessId) || !businessRows[0]) {
+            continue;
+        }
 
         const customerId = businessRows[0].stripe_customer_id;
-        if (!customerId) continue;
+        if (!customerId) {
+            continue;
+        }
 
         const rowsByCampaign = groupBy(businessRows, row => row.business_invitation_id);
-        let totalAmount = 0;
 
         for (const campaignRows of rowsByCampaign.values()) {
-            if(!campaignRows[0]) continue;
+            if (!campaignRows[0]) {
+                continue;
+            }
             const campaignAmount = campaignRows.reduce((sum: number, row: UnsweptLedgerRow) => sum + Number(row.amount), 0);
             const eventCount = campaignRows.length;
             const rsvpTotal = campaignRows.reduce((sum: number, row: UnsweptLedgerRow) => sum + Number(row.rsvp_count), 0);
-            totalAmount += campaignAmount;
 
             await createCampaignInvoiceItem(
                 customerId,
@@ -94,7 +97,7 @@ export const sweepMonthlyInvoices = async (): Promise<void> => {
             businessId,
             stripeInvoiceId: stripeInvoice.id as string,
             hostedInvoiceUrl: stripeInvoice.hosted_invoice_url ?? null,
-            amount: totalAmount,
+            amount: stripeInvoice.amount_due / 100,
             status: BusinessInvoiceStatus.open,
         });
 

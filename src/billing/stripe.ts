@@ -16,6 +16,7 @@ export const createAndFinalizeInvoice = async (customerId: string): Promise<Stri
         customer: customerId,
         auto_advance: true,
         collection_method: 'charge_automatically',
+        pending_invoice_items_behavior: 'include',
     });
 
     return stripe.invoices.finalizeInvoice(invoice.id as string);

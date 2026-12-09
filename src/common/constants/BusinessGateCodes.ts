@@ -1,0 +1,2 @@
+export const NOT_APPROVED_CODE = 'NOT_APPROVED';
+export const TERMS_OUTDATED_CODE = 'TERMS_OUTDATED';
